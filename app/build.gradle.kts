@@ -9,17 +9,27 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.adeptplay.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.adeptplay.mnoqrs"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
-
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  flavorDimensions.add("appType")
+  productFlavors {
+    create("player") {
+      dimension = "appType"
+      applicationId = "com.adeptplay.player"
+    }
+    create("admin") {
+      dimension = "appType"
+      applicationId = "com.adeptplay.admin"
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

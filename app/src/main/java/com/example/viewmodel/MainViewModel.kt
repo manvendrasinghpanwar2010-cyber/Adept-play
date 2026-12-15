@@ -1,13 +1,18 @@
 package com.example.viewmodel
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import com.example.data.*
 import java.util.UUID
 
-class MainViewModel : ViewModel() {
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val playerPrefs = application.getSharedPreferences("adept_player_session", Context.MODE_PRIVATE)
+    private val adminPrefs = application.getSharedPreferences("adept_admin_session", Context.MODE_PRIVATE)
+
     // Auth & Navigation State
     var currentUser by mutableStateOf<User?>(null)
         private set
@@ -21,7 +26,6 @@ class MainViewModel : ViewModel() {
     var userBottomTab by mutableStateOf("home") // "home", "my_tournaments", "wallet", "profile"
 
     var adminBottomTab by mutableStateOf("dashboard") // "dashboard", "tournaments", "users", "requests", "settings"
-
 
     var selectedAdminTournamentId by mutableStateOf<String?>(null)
         private set
@@ -73,7 +77,7 @@ class MainViewModel : ViewModel() {
 
     var transactions = mutableListOf(
         Transaction("tx1", "u1", 500.0, "credit", "Initial Welcome Bonus", System.currentTimeMillis() - 86400000),
-        Transaction("tx2", "u1", 50.0, "debit", "Entry Fee: BGMI Pro Scrims #42", System.currentTimeMillis() - 43200000)
+        Transaction("tx2", "u1", 50.0, "debit", "Entry Fee: Free Fire Pro", System.currentTimeMillis() - 43200000)
     )
         private set
 
@@ -99,16 +103,36 @@ class MainViewModel : ViewModel() {
     var isError by mutableStateOf(false)
         private set
 
+    init {
+        restoreSession()
+    }
+
+    private fun restoreSession() {
+        // Restore player session
+        val savedUserId = playerPrefs.getString("saved_user_id", null)
+        if (savedUserId != null) {
+            val foundUser = users.find { it.id == savedUserId }
+            if (foundUser != null) {
+                currentUser = foundUser
+                currentScreen = "user_main"
+            }
+        }
+
+        // Restore admin session
+        val adminLoggedIn = adminPrefs.getBoolean("admin_logged_in", false)
+        if (adminLoggedIn) {
+            isAdminLoggedIn = true
+            currentScreen = "admin_main"
+        }
+    }
+
     fun clearMessage() {
         message = null
     }
 
-    // Navigation & Auth
     fun setScreen(screen: String) {
         currentScreen = screen
     }
-
-
 
     fun setSelectedAdminTournament(id: String?) {
         selectedAdminTournamentId = id
@@ -123,6 +147,7 @@ class MainViewModel : ViewModel() {
             currentUser = found
             currentScreen = "user_main"
             userBottomTab = "home"
+            playerPrefs.edit().putString("saved_user_id", found.id).apply()
             message = "Welcome back, ${found.username}!"
             isError = false
             return true
@@ -149,11 +174,12 @@ class MainViewModel : ViewModel() {
             username = username,
             email = email,
             password = pass,
-            walletBalance = 100.0 // Signup bonus
+            walletBalance = 100.0
         )
         users.add(newUser)
         currentUser = newUser
         transactions.add(Transaction("tx_${System.currentTimeMillis()}", newUser.id, 100.0, "credit", "Signup Welcome Bonus"))
+        playerPrefs.edit().putString("saved_user_id", newUser.id).apply()
         currentScreen = "user_main"
         userBottomTab = "home"
         message = "Account created successfully! ₹100 bonus added."
@@ -163,6 +189,7 @@ class MainViewModel : ViewModel() {
 
     fun userLogout() {
         currentUser = null
+        playerPrefs.edit().remove("saved_user_id").apply()
         currentScreen = "user_login"
         message = "Logged out successfully."
         isError = false
@@ -171,6 +198,7 @@ class MainViewModel : ViewModel() {
     fun adminLogin(user: String, pass: String): Boolean {
         if (user == "admin" && pass == "admin123") {
             isAdminLoggedIn = true
+            adminPrefs.edit().putBoolean("admin_logged_in", true).apply()
             currentScreen = "admin_main"
             adminBottomTab = "dashboard"
             message = "Admin login successful."
@@ -185,7 +213,8 @@ class MainViewModel : ViewModel() {
 
     fun adminLogout() {
         isAdminLoggedIn = false
-        currentScreen = "user_login"
+        adminPrefs.edit().remove("admin_logged_in").apply()
+        currentScreen = "admin_login"
         message = "Admin logged out."
         isError = false
     }
@@ -207,7 +236,6 @@ class MainViewModel : ViewModel() {
             return
         }
 
-        // Deduct fee
         user.walletBalance -= t.entryFee
         participants.add(Participant("p_${UUID.randomUUID().toString().substring(0, 6)}", user.id, t.id))
         transactions.add(Transaction("tx_${System.currentTimeMillis()}", user.id, t.entryFee, "debit", "Entry Fee: ${t.title}"))
